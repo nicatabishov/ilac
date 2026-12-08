@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>İlaç Saati</title>
+<meta name="theme-color" content="#f5f1e8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="İlaç Saati">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><g transform="rotate(-35 16 16)"><rect x="3" y="11" width="26" height="10" rx="5" fill="#0f6b5f"/><path d="M16 11h8a5 5 0 0 1 0 10h-8z" fill="#e8664c"/></g></svg><span>İlaç Saati</span></div>
+  <div class="today-label" id="todayLabel"></div>
+</header>
+
+<div id="installBanner" class="banner" hidden></div>
+<div id="notifBanner" class="banner warn" hidden></div>
+
+<main>
+  <!-- BUGÜN -->
+  <section id="tab-today" class="tab">
+    <div class="ring-card">
+      <svg class="ring" viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" class="ring-bg"/><circle cx="60" cy="60" r="50" class="ring-fg" id="ringFg"/></svg>
+      <div class="ring-text"><b id="ringNum">0/0</b><span>bugün</span></div>
+      <div class="ring-side">
+        <div class="next-lbl">Sıradaki</div>
+        <div class="next-val" id="nextVal">—</div>
+        <div class="week" id="weekStrip"></div>
+      </div>
+    </div>
+    <div id="timeline"></div>
+    <div id="emptyToday" class="empty" hidden>
+      <div class="empty-pill"></div>
+      <p>Henüz ilaç eklenmedi.</p>
+      <button class="btn primary" data-go="add">İlaç ekle</button>
+    </div>
+  </section>
+
+  <!-- İLAÇLAR -->
+  <section id="tab-meds" class="tab" hidden>
+    <div class="add-row">
+      <button class="big-add" id="btnPhoto">
+        <svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        <b>Fotoğrafla ekle</b><span>Reçete ya da kutu</span>
+      </button>
+      <button class="big-add alt" id="btnManual">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <b>Elle ekle</b><span>Adını yaz</span>
+      </button>
+    </div>
+    <input type="file" id="photoInput" accept="image/*" capture="environment" hidden>
+    <input type="file" id="photoInputGallery" accept="image/*" hidden>
+    <button class="link" id="btnGallery">Galeriden fotoğraf seç</button>
+    <div id="medList"></div>
+  </section>
+
+  <!-- AYARLAR -->
+  <section id="tab-settings" class="tab" hidden>
+    <div class="card">
+      <h3>Bildirimler</h3>
+      <p class="muted" id="notifStatus">Kontrol ediliyor…</p>
+      <div class="row gap">
+        <button class="btn primary" id="btnEnable">Bildirimleri aç</button>
+        <button class="btn" id="btnTest">Deneme gönder</button>
+      </div>
+      <label class="switch"><input type="checkbox" id="optRemind" checked><span>İçmezsem 20 dk sonra tekrar hatırlat</span></label>
+    </div>
+    <div class="card">
+      <h3>Öğün saatlerim</h3>
+      <p class="muted">"Tok karnına", "aç karnına" gibi talimatlar bu saatlere göre ayarlanır.</p>
+      <div class="meal-grid">
+        <label>Kahvaltı<input type="time" id="mealB"></label>
+        <label>Öğle<input type="time" id="mealL"></label>
+        <label>Akşam<input type="time" id="mealD"></label>
+        <label>Yatış<input type="time" id="mealN"></label>
+      </div>
+      <div class="meal-grid two">
+        <label>Aç karnına: yemekten<select id="offAc"><option value="15">15 dk</option><option value="30">30 dk</option><option value="60">1 saat</option></select> önce</label>
+        <label>Tok karnına: yemekten<select id="offTok"><option value="0">hemen</option><option value="15">15 dk</option><option value="30">30 dk</option><option value="60">1 saat</option></select> sonra</label>
+      </div>
+      <button class="btn" id="btnReflow">Tüm ilaç saatlerini bu saatlere göre yeniden hesapla</button>
+    </div>
+    <div class="card">
+      <h3>Kurtarma kodu</h3>
+      <p class="muted">Bu kodla ilaçlarını başka bir telefona taşıyabilir ya da bir yakınının telefonunda da bildirim alabilirsin. Kimseyle paylaşma.</p>
+      <div class="code" id="myCode"></div>
+      <div class="row gap">
+        <button class="btn" id="btnCopy">Kopyala</button>
+        <button class="btn" id="btnRestore">Başka kodla giriş</button>
+      </div>
+    </div>
+    <p class="fine">İlaç Saati bir hatırlatıcıdır; doktorunun ya da eczacının talimatlarının yerini tutmaz. Fotoğraftan okunan bilgileri kaydetmeden önce mutlaka kontrol et.</p>
+  </section>
+</main>
+
+<nav class="tabs">
+  <button data-tab="today" class="on"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Bugün</button>
+  <button data-tab="meds"><svg viewBox="0 0 24 24"><rect x="3" y="8.5" width="18" height="7" rx="3.5" transform="rotate(-35 12 12)" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9.2 8 14.8 16" stroke="currentColor" stroke-width="1.8"/></svg>İlaçlar</button>
+  <button data-tab="settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="16" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="10" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Ayarlar</button>
+</nav>
+
+<!-- İlaç formu -->
+<dialog id="medDialog" class="sheet">
+  <form method="dialog" id="medForm">
+    <div class="sheet-head"><h2 id="medFormTitle">İlaç ekle</h2><button type="button" class="x" data-close>✕</button></div>
+    <label class="fld">İlacın adı<input name="name" required placeholder="örn. Parol 500 mg" autocomplete="off"></label>
+    <label class="fld">Bir seferde ne kadar<input name="dose" placeholder="örn. 1 tablet, 5 ml"></label>
+    <div class="fld"><span>Günde kaç kez</span><div class="chips" id="perDayChips"></div></div>
+    <div class="fld"><span>Nasıl</span><div class="chips" id="foodChips"></div></div>
+    <div class="fld"><span>Saatler <em class="muted">(değiştirebilirsin)</em></span><div id="timeInputs" class="times"></div></div>
+    <div class="fld"><span>Ne sıklıkla</span><div class="chips" id="everyChips"></div></div>
+    <div class="grid2">
+      <label class="fld">Başlangıç<input type="date" name="start"></label>
+      <label class="fld">Kaç gün<input type="number" name="days" min="1" max="3650" inputmode="numeric" placeholder="sürekli"></label>
+    </div>
+    <label class="fld">Elindeki adet <em class="muted">(isteğe bağlı, bitmeden uyarır)</em><input type="number" name="stock" min="0" inputmode="numeric" placeholder="örn. 30"></label>
+    <label class="fld">Not<input name="notes" placeholder="örn. bol suyla"></label>
+    <div class="sheet-foot">
+      <button type="button" class="btn danger" id="btnDelete" hidden>Sil</button>
+      <button type="button" class="btn" id="btnPause" hidden>Duraklat</button>
+      <button class="btn primary" value="save">Kaydet</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Fotoğraf sonucu -->
+<dialog id="rxDialog" class="sheet">
+  <div class="sheet-head"><h2>Fotoğraftan okunanlar</h2><button type="button" class="x" data-close>✕</button></div>
+  <div id="rxBody"></div>
+  <div class="sheet-foot" id="rxFoot" hidden>
+    <button class="btn" data-close>Vazgeç</button>
+    <button class="btn primary" id="btnRxSave">Seçilenleri ekle</button>
+  </div>
+</dialog>
+
+<div id="toast" class="toast" hidden></div>
+<script src="app.js?v=1" type="module"></script>
+</body>
+</html>
