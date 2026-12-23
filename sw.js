@@ -1,7 +1,7 @@
 // İlaç Saati service worker: çevrimdışı kabuk + bildirimler
-const CACHE = "ilac-v2";
+const CACHE = "ilac-v3";
 const API = "https://bebeknicat.duckdns.org/ilac/api";
-const SHELL = ["./", "index.html", "style.css?v=2", "app.js?v=2", "manifest.webmanifest", "icon.svg", "icon-192.png"];
+const SHELL = ["./", "index.html", "style.css?v=3", "app.js?v=3", "manifest.webmanifest", "icon.svg", "icon-192.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -14,7 +14,7 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || u.origin !== location.origin) return;
   // önce ağ, olmazsa önbellek (güncellemeler hemen gelsin)
   e.respondWith(
-    fetch(e.request).then((r) => {
+    fetch(e.request.url, { cache: "no-cache" }).then((r) => {
       const copy = r.clone();
       caches.open(CACHE).then((c) => c.put(e.request, copy));
       return r;

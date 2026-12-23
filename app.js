@@ -243,6 +243,7 @@ function renderMeds() {
   $("#draftBar").hidden = !n;
   $("#draftBar").innerHTML = n ? `<b>${n} ilaç onay bekliyor</b>${esc(S.draft.map((m) => m.name).join(", "))}<br><button class="btn primary" id="btnPlan">Planı oluştur</button>` : "";
   $("#btnPlan")?.addEventListener("click", openPlan);
+  $("#btnReplan").hidden = !!n || !list.some((m) => !m.paused);
   $("#medList").innerHTML = list.length ? list.map((m, i) => {
     const st = stockInfo(m);
     const today = ymd();
@@ -401,10 +402,21 @@ $("#planList").addEventListener("click", (e) => {
     } });
   }
 });
+// kayıtlı ilaçları öğün saatlerine göre yeniden planla (onaylanana kadar eski saatler geçerli)
+$("#btnReplan").onclick = () => {
+  S.draft = S.state.meds.filter((m) => !m.paused).map((m) => ({ ...structuredClone(m), times: computeTimes(m.times.length, m.food), _fixed: false }));
+  openPlan();
+};
+$("#planDialog").addEventListener("close", () => {
+  // yeniden planlama vazgeçilirse kopyaları at
+  const ids = new Set(S.state.meds.map((m) => m.id));
+  S.draft = S.draft.filter((m) => !ids.has(m.id));
+  persist(); renderMeds();
+});
 $("#btnApprove").onclick = async () => {
   const list = S.draft;
   S.draft = [];
-  for (const m of list) { delete m._fixed; m.id = ""; upsertMed(m); }
+  for (const m of list) { delete m._fixed; if (!S.state.meds.some((x) => x.id === m.id)) m.id = ""; upsertMed(m); }
   $("#planDialog").close();
   go("today");
   toast("Onaylandı. Her gün bu saatlerde hatırlatacağım.");
