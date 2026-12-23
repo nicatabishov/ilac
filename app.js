@@ -30,6 +30,7 @@ function load() {
   st.remind ??= true;
   s.updated ||= 0;
   s.log ||= {}; // {date: {time: {medId: ts}}}
+  s.draft ||= []; // onay bekleyen ilaçlar (sunucuya gitmez, hatırlatma yok)
   return s;
 }
 function randKey() {
@@ -238,6 +239,10 @@ async function pullLog() {
 // ---------- İLAÇLAR ----------
 function renderMeds() {
   const list = S.state.meds;
+  const n = S.draft.length;
+  $("#draftBar").hidden = !n;
+  $("#draftBar").innerHTML = n ? `<b>${n} ilaç onay bekliyor</b>${esc(S.draft.map((m) => m.name).join(", "))}<br><button class="btn primary" id="btnPlan">Planı oluştur</button>` : "";
+  $("#btnPlan")?.addEventListener("click", openPlan);
   $("#medList").innerHTML = list.length ? list.map((m, i) => {
     const st = stockInfo(m);
     const today = ymd();
@@ -254,7 +259,7 @@ function renderMeds() {
       <div class="sub">${esc([m.dose, schedText(m)].filter(Boolean).join(" · "))}</div>
       ${m.notes ? `<div class="sub">📝 ${esc(m.notes)}</div>` : ""}
       <div class="tags">${tags}</div></div></div>`;
-  }).join("") : `<p class="muted" style="text-align:center;padding:20px">İlaç listesi boş. Reçetenin ya da kutunun fotoğrafını çek, ben okuyayım.</p>`;
+  }).join("") : n ? "" : `<p class="muted" style="text-align:center;padding:20px">İlaç listesi boş. Reçetenin ya da kutunun fotoğrafını çek, ben okuyayım.</p>`;
 }
 $("#medList").addEventListener("click", (e) => {
   const el = e.target.closest("[data-edit]");
@@ -311,8 +316,9 @@ $("#medForm").addEventListener("submit", (e) => {
   F.times = [...new Set($$("#timeInputs input").map((x) => x.value).filter(Boolean))].sort();
   delete F.perDay;
   if (onFormSave) { onFormSave(F); return; }
-  upsertMed(F);
-  toast(old ? "Güncellendi" : `${F.name} eklendi — ${F.times.join(", ")}`);
+  if (old) { upsertMed(F); toast("Güncellendi"); return; }
+  addDraft(F);
+  toast(`${F.name} listeye alındı. Bitince "Planı oluştur"a bas.`);
 });
 function upsertMed(m) {
   if (!m.id) {
@@ -345,6 +351,65 @@ $("#btnManual").onclick = () => openMedForm(null);
 $("#btnPhoto").onclick = () => $("#photoInput").click();
 $("#btnGallery").onclick = () => $("#photoInputGallery").click();
 $("#photoInput").onchange = $("#photoInputGallery").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) readPhoto(f); };
+
+// ---------- plan onayı ----------
+function addDraft(m) {
+  delete m._on;
+  // saatler elle / reçeteden geldiyse öğün saati değişince dokunma
+  m._fixed = m.times.join() !== computeTimes(m.times.length, m.food).join();
+  m.id = "d" + Math.random().toString(36).slice(2, 10);
+  S.draft.push(m);
+  persist();
+  renderMeds();
+}
+function openPlan() {
+  drawPlan();
+  $("#planDialog").showModal();
+}
+function drawPlan() {
+  $$("#planDialog [data-meal]").forEach((x) => (x.value = S.state.meals[x.dataset.meal]));
+  const slots = new Map();
+  for (const m of S.draft) for (const t of m.times) (slots.get(t) || slots.set(t, []).get(t)).push(m);
+  $("#planList").innerHTML = [...slots.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([t, meds]) => `
+    <div class="slot"><div class="slot-time">${t}</div><div class="slot-box">${meds.map((m) => `
+      <div class="dose"><div class="info"><div class="nm">${esc(m.name)}</div>
+        <div class="sub">${esc([m.dose, FOOD[m.food].lbl.toLowerCase(), m.everyN > 1 ? m.everyN + " günde bir" : "", m.days ? m.days + " gün" : ""].filter(Boolean).join(" · "))}</div></div>
+        <button type="button" class="link" data-pedit="${m.id}">Düzenle</button>
+        <button type="button" class="x" data-pdel="${m.id}" aria-label="Çıkar">✕</button></div>`).join("")}
+    </div></div>`).join("");
+  $("#btnApprove").disabled = !S.draft.length;
+}
+$("#planDialog").addEventListener("change", (e) => {
+  const k = e.target.dataset.meal;
+  if (!k || !e.target.value) return;
+  S.state.meals[k] = e.target.value;
+  for (const m of S.draft) if (!m._fixed) m.times = computeTimes(m.times.length, m.food);
+  save();
+  drawPlan();
+});
+$("#planList").addEventListener("click", (e) => {
+  const ed = e.target.closest("[data-pedit]"), del = e.target.closest("[data-pdel]");
+  if (del) {
+    S.draft = S.draft.filter((m) => m.id !== del.dataset.pdel);
+    persist(); drawPlan(); renderMeds();
+    if (!S.draft.length) $("#planDialog").close();
+  } else if (ed) {
+    const i = S.draft.findIndex((m) => m.id === ed.dataset.pedit);
+    openMedForm(S.draft[i], { onSave: (m) => {
+      m._fixed = m.times.join() !== computeTimes(m.times.length, m.food).join();
+      S.draft[i] = m; persist(); drawPlan(); renderMeds();
+    } });
+  }
+});
+$("#btnApprove").onclick = async () => {
+  const list = S.draft;
+  S.draft = [];
+  for (const m of list) { delete m._fixed; m.id = ""; upsertMed(m); }
+  $("#planDialog").close();
+  go("today");
+  toast("Onaylandı. Her gün bu saatlerde hatırlatacağım.");
+  if ((await notifState()) === "off") await enablePush();
+};
 
 // ---------- fotoğraf → ilaçlar ----------
 async function shrink(file, max = 1600) {
@@ -402,10 +467,9 @@ $("#rxBody").addEventListener("click", (e) => {
 });
 $("#btnRxSave").onclick = () => {
   const pick = RX.filter((m) => m._on);
-  for (const m of pick) { delete m._on; upsertMed(m); }
+  for (const m of pick) addDraft(m);
   $("#rxDialog").close();
-  toast(`${pick.length} ilaç eklendi`);
-  if (pick.length) go("today");
+  if (pick.length) openPlan();
 };
 
 // ---------- bildirimler ----------
