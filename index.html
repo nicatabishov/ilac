@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <header class="top">
@@ -151,11 +151,13 @@
   <div class="plan-body">
     <p class="muted">Öğün saatlerini kontrol et, ilaç saatleri buna göre ayarlanır.</p>
     <div class="meal-grid">
-      <label>Kahvaltı<input type="time" data-meal="b"></label>
+      <label><span id="planBLbl">Kahvaltı</span><input type="time" data-meal="b"></label>
       <label>Öğle<input type="time" data-meal="l"></label>
       <label>Akşam<input type="time" data-meal="d"></label>
       <label>Yatış<input type="time" data-meal="n"></label>
     </div>
+    <label class="switch nob"><input type="checkbox" id="planNoB"><span>Kahvaltı yapmıyorum</span></label>
+    <div id="aiBox"></div>
     <div id="planList"></div>
   </div>
   <div class="sheet-foot">
@@ -165,6 +167,6 @@
 </dialog>
 
 <div id="toast" class="toast" hidden></div>
-<script src="app.js?v=3" type="module"></script>
+<script src="app.js?v=5" type="module"></script>
 </body>
 </html>

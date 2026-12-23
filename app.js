@@ -84,10 +84,12 @@ function activeOn(m, date) {
 function computeTimes(perDay, food) {
   const { b, l, d, n } = S.state.meals;
   const off = food === "ac" ? -S.state.offAc : food === "tok" ? +S.state.offTok : 0;
-  const meals = [b, l, d].map(toMin);
+  // kahvaltı yoksa b = kalkış saati; tok ilaçlar öğle / akşam / gece atıştırmasına gider
+  const noB = !!S.state.noB;
+  const meals = noB ? [toMin(l), toMin(d), toMin(n) - 60] : [b, l, d].map(toMin);
   perDay = Math.max(1, Math.min(8, perDay | 0));
   if (food === "farketmez") {
-    const start = meals[0], end = toMin(n) - 30;
+    const start = toMin(b), end = toMin(n) - 30;
     if (perDay === 1) return [fromMin(start)];
     if (perDay === 2) return [fromMin(start), fromMin(start + 12 * 60)];
     const step = Math.max(60, (end - start) / (perDay - 1));
@@ -99,7 +101,7 @@ function computeTimes(perDay, food) {
   }
   let picks;
   if (perDay === 1) picks = [meals[0]];
-  else if (perDay === 2) picks = [meals[0], meals[2]];
+  else if (perDay === 2) picks = noB ? [meals[0], meals[1]] : [meals[0], meals[2]];
   else if (perDay === 3) picks = meals;
   else picks = [...meals, toMin(n) - 15 - off, ...Array.from({ length: perDay - 4 }, (_, i) => meals[0] + 60 * (i + 1) * 2 + 30)];
   return picks.slice(0, perDay).map((m) => fromMin(m + off)).sort();
@@ -363,31 +365,69 @@ function addDraft(m) {
   persist();
   renderMeds();
 }
+let AI = null, aiBusy = false, aiRun = 0; // internet araştırması sonucu
 function openPlan() {
   drawPlan();
   $("#planDialog").showModal();
+  research();
+}
+async function research() {
+  const run = ++aiRun;
+  AI = null; aiBusy = true;
+  drawPlan();
+  const meds = S.draft.map((m) => ({ id: m.id, name: m.name, dose: m.dose, food: m.food, everyN: m.everyN, perDay: m.times.length, ...(m._fixed ? { fixedTimes: m.times } : {}) }));
+  let res;
+  try { res = await api("/plan", { method: "POST", body: { meds, meals: S.state.meals, noB: !!S.state.noB } }); }
+  catch (e) { res = { error: e.message === "Failed to fetch" ? "İnternete ulaşılamadı." : e.message }; }
+  if (run !== aiRun) return;
+  aiBusy = false; AI = res;
+  for (const r of res.meds || []) {
+    const m = S.draft.find((x) => x.id === r.id);
+    if (m) { m.times = r.times; m._why = r.reason; }
+  }
+  persist();
+  drawPlan();
+}
+function drawResearch() {
+  const box = $("#aiBox");
+  if (aiBusy) { box.innerHTML = `<div class="banner plan-note">🔎 Prospektüsler araştırılıyor, ara süreleri hesaplanıyor… (1 dakika sürebilir)</div>`; return; }
+  if (!AI) { box.innerHTML = `<button type="button" class="btn replan" data-research>İnternetten araştırıp yeniden planla</button>`; return; }
+  if (AI.error) { box.innerHTML = `<div class="banner warn plan-note">${esc(AI.error)}</div><button type="button" class="btn replan" data-research>Tekrar dene</button>`; return; }
+  const ul = (a) => `<ul>${a.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  box.innerHTML =
+    (AI.searched ? "" : `<div class="banner warn plan-note">Resmi prospektüs bulunamadı; bu plan yalnız yapay zekânın genel bilgisine dayanıyor.</div>`) +
+    (AI.spacing?.length ? `<div class="banner plan-note"><b>Aralarındaki süre</b>${ul(AI.spacing)}</div>` : "") +
+    (AI.warnings?.length ? `<div class="banner warn plan-note"><b>Dikkat</b>${ul(AI.warnings)}</div>` : "") +
+    (AI.sources?.length ? `<p class="muted src">Kaynaklar: ${AI.sources.map((s) => `<a href="${esc(/^https:/.test(s.url) ? s.url : "#")}" target="_blank" rel="noopener">${esc(s.title)}</a>`).join(" · ")}</p>` : "") +
+    `<p class="muted src">Bu plan yapay zekâ araştırmasıdır, hata yapabilir. Onaylamadan önce eczacına göster.</p>`;
 }
 function drawPlan() {
   $$("#planDialog [data-meal]").forEach((x) => (x.value = S.state.meals[x.dataset.meal]));
+  $("#planNoB").checked = !!S.state.noB;
+  $("#planBLbl").textContent = S.state.noB ? "Kalkış" : "Kahvaltı";
+  drawResearch();
   const slots = new Map();
   for (const m of S.draft) for (const t of m.times) (slots.get(t) || slots.set(t, []).get(t)).push(m);
   $("#planList").innerHTML = [...slots.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([t, meds]) => `
     <div class="slot"><div class="slot-time">${t}</div><div class="slot-box">${meds.map((m) => `
       <div class="dose"><div class="info"><div class="nm">${esc(m.name)}</div>
-        <div class="sub">${esc([m.dose, FOOD[m.food].lbl.toLowerCase(), m.everyN > 1 ? m.everyN + " günde bir" : "", m.days ? m.days + " gün" : ""].filter(Boolean).join(" · "))}</div></div>
+        <div class="sub">${esc([m.dose, FOOD[m.food].lbl.toLowerCase(), m.everyN > 1 ? m.everyN + " günde bir" : "", m.days ? m.days + " gün" : ""].filter(Boolean).join(" · "))}</div>${m._why ? `<div class="why">${esc(m._why)}</div>` : ""}</div>
         <button type="button" class="link" data-pedit="${m.id}">Düzenle</button>
         <button type="button" class="x" data-pdel="${m.id}" aria-label="Çıkar">✕</button></div>`).join("")}
     </div></div>`).join("");
-  $("#btnApprove").disabled = !S.draft.length;
+  $("#btnApprove").disabled = !S.draft.length || aiBusy;
 }
 $("#planDialog").addEventListener("change", (e) => {
   const k = e.target.dataset.meal;
-  if (!k || !e.target.value) return;
-  S.state.meals[k] = e.target.value;
-  for (const m of S.draft) if (!m._fixed) m.times = computeTimes(m.times.length, m.food);
+  if (e.target.id === "planNoB") S.state.noB = e.target.checked;
+  else if (k && e.target.value) S.state.meals[k] = e.target.value;
+  else return;
+  aiRun++; AI = null; aiBusy = false;
+  for (const m of S.draft) { delete m._why; if (!m._fixed) m.times = computeTimes(m.times.length, m.food); }
   save();
   drawPlan();
 });
+$("#aiBox").addEventListener("click", (e) => { if (e.target.closest("[data-research]")) research(); });
 $("#planList").addEventListener("click", (e) => {
   const ed = e.target.closest("[data-pedit]"), del = e.target.closest("[data-pdel]");
   if (del) {
@@ -416,7 +456,7 @@ $("#planDialog").addEventListener("close", () => {
 $("#btnApprove").onclick = async () => {
   const list = S.draft;
   S.draft = [];
-  for (const m of list) { delete m._fixed; if (!S.state.meds.some((x) => x.id === m.id)) m.id = ""; upsertMed(m); }
+  for (const m of list) { delete m._fixed; delete m._why; if (!S.state.meds.some((x) => x.id === m.id)) m.id = ""; upsertMed(m); }
   $("#planDialog").close();
   go("today");
   toast("Onaylandı. Her gün bu saatlerde hatırlatacağım.");
